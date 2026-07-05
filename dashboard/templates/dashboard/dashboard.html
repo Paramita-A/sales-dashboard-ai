@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+{% block title %}{{ dataset.name }} | Sales Insight AI{% endblock %}
+
+{% block content %}
+<!-- Header -->
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h2 class="fw-bold mb-0">{{ dataset.name }}</h2>
+        <small class="text-muted">
+            {{ dataset.row_count }} rows &middot; {{ dataset.col_count }} columns &middot;
+            {{ dataset.uploaded_at|date:"d M Y" }} &middot;
+            <span class="text-primary">{{ kpis.date_range }}</span>
+        </small>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'upload' %}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-upload"></i> New Upload
+        </a>
+        <a href="{% url 'home' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-grid"></i> All Datasets
+        </a>
+    </div>
+</div>
+
+<!-- KPI cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card kpi-blue">
+            <div class="kpi-label"><i class="bi bi-currency-rupee"></i> Total Revenue</div>
+            <div class="kpi-value">₹{{ kpis.total_revenue|floatformat:"0" }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card kpi-green">
+            <div class="kpi-label"><i class="bi bi-receipt"></i> Total Transactions</div>
+            <div class="kpi-value">{{ kpis.total_orders }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card kpi-orange">
+            <div class="kpi-label"><i class="bi bi-graph-up"></i> Avg Order Value</div>
+            <div class="kpi-value">₹{{ kpis.avg_order_val|floatformat:"0" }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card kpi-purple">
+            <div class="kpi-label"><i class="bi bi-trophy"></i> Best Month</div>
+            <div class="kpi-value small-text">{{ kpis.best_month }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Auto AI Insights -->
+{% if auto_insights %}
+<div class="card mb-4 border-0" style="background:linear-gradient(135deg,#f0f4ff,#e8f0fe);">
+    <div class="card-body">
+        <h6 class="fw-bold mb-2"><i class="bi bi-stars text-primary me-1"></i>AI Insights</h6>
+        <ul class="mb-0 ps-3">
+            {% for insight in auto_insights %}
+                <li class="small mb-1">{{ insight }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+
+<!-- Charts -->
+<div class="row g-4 mb-4">
+    <!-- Monthly Revenue Trend -->
+    <div class="col-lg-8">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h6 class="fw-bold mb-3">Monthly Revenue Trend</h6>
+                <canvas id="monthlyChart" height="220"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Region Doughnut -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h6 class="fw-bold mb-3">Revenue by Region</h6>
+                <canvas id="regionChart" height="220"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Category Bar -->
+    <div class="col-lg-7">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h6 class="fw-bold mb-3">Revenue by Category / Product</h6>
+                <canvas id="categoryChart" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Products Table -->
+    <div class="col-lg-5">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h6 class="fw-bold mb-3">Top Products by Revenue</h6>
+                {% if top_products %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>#</th>
+                                <th>Product</th>
+                                <th>Revenue</th>
+                                {% if top_products.0.units %}<th>Units</th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for p in top_products %}
+                            <tr>
+                                <td class="text-muted">{{ forloop.counter }}</td>
+                                <td>{{ p.name }}</td>
+                                <td>₹{{ p.revenue|floatformat:"0" }}</td>
+                                {% if p.units %}<td>{{ p.units }}</td>{% endif %}
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                    <p class="text-muted small">No product column detected in this CSV.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- AI Q&A section -->
+<div class="card shadow-sm mb-4" id="ask-section">
+    <div class="card-body p-4">
+        <h5 class="fw-bold mb-1">
+            <i class="bi bi-chat-dots-fill text-primary me-2"></i>Ask AI about this data
+        </h5>
+        <p class="text-muted small mb-3">Ask anything about this dataset — the AI has the full summary as context.</p>
+
+        <!-- hidden ai_context passed to AJAX -->
+        <textarea id="ai-context-data" class="d-none">{{ ai_context }}</textarea>
+
+        <div class="input-group mb-3">
+            <input type="text" id="question-input" class="form-control form-control-lg"
+                   placeholder="e.g. Which region had the highest revenue? What was the best selling product?"
+                   autocomplete="off">
+            <button class="btn btn-primary px-4" id="ask-btn">
+                <span id="ask-btn-text"><i class="bi bi-send me-1"></i>Ask</span>
+                <span id="ask-spinner" class="d-none">
+                    <span class="spinner-border spinner-border-sm"></span>
+                </span>
+            </button>
+        </div>
+
+        <!-- AI answer appears here -->
+        <div id="ai-answer-box" class="d-none rounded p-3 mb-3" style="background:#f0f4ff;border-left:4px solid #4361ee;">
+            <p class="fw-semibold mb-1 small text-muted">Question: <span id="display-question"></span></p>
+            <p class="mb-0" id="display-answer"></p>
+        </div>
+        <div id="ai-error-box" class="alert alert-warning d-none small"></div>
+
+        <!-- Past conversations -->
+        {% if conversations %}
+        <hr>
+        <h6 class="text-muted small fw-bold">Previous questions on this dataset</h6>
+        {% for c in conversations %}
+        <div class="mb-2 p-2 bg-light rounded small">
+            <span class="text-muted">Q:</span> {{ c.question }}<br>
+            <span class="text-muted">A:</span> {{ c.answer }}
+        </div>
+        {% endfor %}
+        {% endif %}
+    </div>
+</div>
+
+<!-- Detected columns info -->
+<details class="text-muted small mb-4">
+    <summary>Detected columns mapping</summary>
+    <ul class="mt-2">
+        {% for key, val in kpis.detected_cols.items %}
+            <li><strong>{{ key }}:</strong> {{ val }}</li>
+        {% endfor %}
+    </ul>
+</details>
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+// ── Chart colours ──────────────────────────────────────────────────
+const COLORS = [
+    '#4361ee','#7209b7','#f72585','#4cc9f0',
+    '#f8961e','#43aa8b','#577590','#f94144'
+];
+
+// ── Parse JSON from Django context ─────────────────────────────────
+const monthlyData  = {{ monthly_json|safe }};
+const categoryData = {{ category_json|safe }};
+const regionData   = {{ region_json|safe }};
+
+// ── Monthly line chart ──────────────────────────────────────────────
+if (monthlyData.labels.length > 0) {
+    new Chart(document.getElementById('monthlyChart'), {
+        type: 'line',
+        data: {
+            labels: monthlyData.labels,
+            datasets: [{
+                label: 'Revenue (₹)',
+                data: monthlyData.data,
+                borderColor: '#4361ee',
+                backgroundColor: 'rgba(67,97,238,0.08)',
+                borderWidth: 2.5,
+                pointRadius: 4,
+                fill: true,
+                tension: 0.35,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: {
+                    ticks: {
+                        callback: v => '₹' + (v >= 1e6 ? (v/1e6).toFixed(1)+'M' : v >= 1e3 ? (v/1e3).toFixed(0)+'K' : v)
+                    }
+                }
+            }
+        }
+    });
+}
+
+// ── Category bar chart ──────────────────────────────────────────────
+if (categoryData.labels.length > 0) {
+    new Chart(document.getElementById('categoryChart'), {
+        type: 'bar',
+        data: {
+            labels: categoryData.labels,
+            datasets: [{
+                label: 'Revenue (₹)',
+                data: categoryData.data,
+                backgroundColor: COLORS,
+                borderRadius: 5,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: {
+                    ticks: {
+                        callback: v => '₹' + (v >= 1e3 ? (v/1e3).toFixed(0)+'K' : v)
+                    }
+                }
+            }
+        }
+    });
+}
+
+// ── Region doughnut chart ───────────────────────────────────────────
+if (regionData.labels.length > 0) {
+    new Chart(document.getElementById('regionChart'), {
+        type: 'doughnut',
+        data: {
+            labels: regionData.labels,
+            datasets: [{
+                data: regionData.data,
+                backgroundColor: COLORS,
+                borderWidth: 2,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { position: 'bottom', labels: { font: { size: 11 } } }
+            }
+        }
+    });
+}
+
+// ── Ask AI (AJAX) ───────────────────────────────────────────────────
+const askBtn      = document.getElementById('ask-btn');
+const askBtnText  = document.getElementById('ask-btn-text');
+const askSpinner  = document.getElementById('ask-spinner');
+const answerBox   = document.getElementById('ai-answer-box');
+const errorBox    = document.getElementById('ai-error-box');
+const questionIn  = document.getElementById('question-input');
+const aiContext   = document.getElementById('ai-context-data').value;
+const askUrl      = "{% url 'ask_ai' dataset.pk %}";
+const csrfToken   = "{{ csrf_token }}";
+
+askBtn.addEventListener('click', sendQuestion);
+questionIn.addEventListener('keypress', e => { if (e.key === 'Enter') sendQuestion(); });
+
+function sendQuestion() {
+    const q = questionIn.value.trim();
+    if (!q) return;
+
+    // Loading state
+    askBtn.disabled = true;
+    askBtnText.classList.add('d-none');
+    askSpinner.classList.remove('d-none');
+    answerBox.classList.add('d-none');
+    errorBox.classList.add('d-none');
+
+    fetch(askUrl, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-CSRFToken': csrfToken,
+        },
+        body: new URLSearchParams({ question: q, ai_context: aiContext })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.error) {
+            errorBox.textContent = data.error;
+            errorBox.classList.remove('d-none');
+        } else {
+            document.getElementById('display-question').textContent = data.question;
+            document.getElementById('display-answer').textContent   = data.answer;
+            answerBox.classList.remove('d-none');
+            questionIn.value = '';
+        }
+    })
+    .catch(() => {
+        errorBox.textContent = 'Something went wrong. Please try again.';
+        errorBox.classList.remove('d-none');
+    })
+    .finally(() => {
+        askBtn.disabled = false;
+        askBtnText.classList.remove('d-none');
+        askSpinner.classList.add('d-none');
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Register | Sales Insight AI{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+<div class="col-md-5">
+<div class="card shadow-sm p-4">
+    <h3 class="fw-bold mb-4">Create Account</h3>
+    <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+        <div class="mb-3">
+            <label class="form-label">{{ field.label }}</label>
+            <input type="{{ field.field.widget.input_type }}" name="{{ field.html_name }}"
+                   class="form-control {% if field.errors %}is-invalid{% endif %}"
+                   {% if field.field.required %}required{% endif %}>
+            {% for e in field.errors %}
+                <div class="invalid-feedback">{{ e }}</div>
+            {% endfor %}
+            {% if field.help_text %}
+                <div class="form-text">{{ field.help_text }}</div>
+            {% endif %}
+        </div>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary w-100">Register</button>
+    </form>
+    <p class="text-center mt-3 small">Already have an account? <a href="{% url 'login' %}">Login</a></p>
+</div>
+</div>
+</div>
+{% endblock %}
